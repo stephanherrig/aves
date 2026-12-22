@@ -99,8 +99,6 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         const val CHANNEL = "deckers.thibault/aves/window"
     }
 
-    private var hdrTriggerView: SurfaceView? = null
-
     private var hdrTriggerView: android.view.SurfaceView? = null
     private var hdrImageWriter: android.media.ImageWriter? = null
 
