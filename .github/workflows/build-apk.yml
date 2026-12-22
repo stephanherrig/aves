@@ -16,11 +16,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Switch Flutter submodule to 3.50.2
+        run: |
+          cd .flutter
+          git fetch --tags --depth 1 origin 3.50.2 || git fetch --unshallow
+          git checkout 3.50.2
+
       - name: Setup & Apply Libre Flavor
         run: |
           chmod +x flutterw scripts/*.sh
           ./scripts/apply_flavor_libre.sh
-          find . -name "pubspec.yaml" -exec sed -i 's/3.50.2/3.50.3/g' {} +
           ./flutterw pub get
 
       - name: Build Debug APK
