@@ -101,6 +101,9 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
     private var hdrTriggerView: SurfaceView? = null
 
+    private var hdrTriggerView: android.view.SurfaceView? = null
+    private var hdrImageWriter: android.media.ImageWriter? = null
+
     private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         val act = (contextWrapper as? android.app.Activity)
@@ -110,22 +113,42 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
         if (enableHdr) {
             if (hdrTriggerView != null) return
-            val sv = SurfaceView(act).apply {
-                layoutParams = FrameLayout.LayoutParams(1, 1)
+            val sv = android.view.SurfaceView(act).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(2, 2)
                 setZOrderOnTop(true)
-                holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {
-                        SurfaceControl.Transaction()
-                            .setDataSpace(surfaceControl, DataSpace.DATASPACE_BT2020_PQ)
+                holder.setFormat(android.graphics.PixelFormat.RGBA_1010102)
+                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                        val sc = surfaceControl
+                        android.view.SurfaceControl.Transaction()
+                            .setDataSpace(sc, android.hardware.DataSpace.DATASPACE_BT2020_PQ)
+                            .setExtendedRangeBrightness(sc, 4.0f, 4.0f)
                             .apply()
+
+                        try {
+                            val writer = android.media.ImageWriter.Builder(holder.surface)
+                                .setHardwareBufferFormat(android.hardware.HardwareBuffer.RGBA_1010102)
+                                .setDataSpace(android.hardware.DataSpace.DATASPACE_BT2020_PQ)
+                                .setMaxImages(2)
+                                .build()
+                            val img = writer.dequeueInputImage()
+                            writer.queueInputImage(img)
+                            hdrImageWriter = writer
+                        } catch (_: Throwable) {
+                        }
                     }
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
+                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                        hdrImageWriter?.close()
+                        hdrImageWriter = null
+                    }
                 })
             }
             rootView.addView(sv)
             hdrTriggerView = sv
         } else {
+            hdrImageWriter?.close()
+            hdrImageWriter = null
             hdrTriggerView?.let {
                 rootView.removeView(it)
                 hdrTriggerView = null
