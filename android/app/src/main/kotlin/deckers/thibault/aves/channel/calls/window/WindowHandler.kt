@@ -7,6 +7,14 @@ import deckers.thibault.aves.channel.calls.Coresult
 import deckers.thibault.aves.utils.LogUtils
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import android.content.pm.ActivityInfo
+import android.hardware.DataSpace
+import android.os.Build
+import android.view.SurfaceControl
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import android.widget.FrameLayout
 
 abstract class WindowHandler(private val contextWrapper: ContextWrapper) : MethodChannel.MethodCallHandler {
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -29,8 +37,12 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             "isInHdrMode" -> Coresult.safe(call, result, ::isInHdrMode)
             "getDisplayHdrSdrRatio" -> Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
             "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
-            "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
-
+//            "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
+            "setColorMode" -> {
+                val hdr = call.argument<Boolean>("hdr") == true
+                updateSamsungHdrWorkaround(hdr)
+                Coresult.safe(call, result, ::setColorMode)
+            }
             "startGlobalDrag" -> Coresult.safe(call, result, ::startGlobalDrag)
             else -> result.notImplemented()
         }
@@ -85,5 +97,36 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
     companion object {
         private val LOG_TAG = LogUtils.createTag<WindowHandler>()
         const val CHANNEL = "deckers.thibault/aves/window"
+    }
+
+    private var hdrTriggerView: SurfaceView? = null
+
+    private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val rootView = activity.window.decorView as? ViewGroup ?: return
+
+        if (enableHdr) {
+            if (hdrTriggerView != null) return
+            val sv = SurfaceView(activity).apply {
+                layoutParams = FrameLayout.LayoutParams(1, 1)
+                setZOrderOnTop(true)
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        SurfaceControl.Transaction()
+                            .setDataSpace(surfaceControl, DataSpace.DATASPACE_BT2020_PQ)
+                            .apply()
+                    }
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
+                })
+            }
+            rootView.addView(sv)
+            hdrTriggerView = sv
+        } else {
+            hdrTriggerView?.let {
+                rootView.removeView(it)
+                hdrTriggerView = null
+            }
+        }
     }
 }
