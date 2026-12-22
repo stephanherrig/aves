@@ -103,7 +103,10 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
     private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val rootView = activity.window.decorView as? ViewGroup ?: return
+        val act = (contextWrapper as? android.app.Activity)
+            ?: (contextWrapper.baseContext as? android.app.Activity)
+            ?: return
+        val rootView = act.window.decorView as? android.view.ViewGroup ?: return
 
         if (enableHdr) {
             if (hdrTriggerView != null) return
