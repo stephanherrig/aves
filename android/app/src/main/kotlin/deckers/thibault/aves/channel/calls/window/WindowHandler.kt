@@ -110,7 +110,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
         if (enableHdr) {
             if (hdrTriggerView != null) return
-            val sv = SurfaceView(activity).apply {
+            val sv = SurfaceView(act).apply {
                 layoutParams = FrameLayout.LayoutParams(1, 1)
                 setZOrderOnTop(true)
                 holder.addCallback(object : SurfaceHolder.Callback {
