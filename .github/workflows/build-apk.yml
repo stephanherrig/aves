@@ -14,20 +14,14 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.2'
-
-      - name: Apply Libre Flavor
+      - name: Setup & Apply Libre Flavor
         run: |
-          if [ -f scripts/apply_flavor_libre.sh ]; then
-            chmod +x scripts/apply_flavor_libre.sh && ./scripts/apply_flavor_libre.sh
-          fi
+          chmod +x flutterw scripts/*.sh
+          ./scripts/apply_flavor_libre.sh
+          ./flutterw pub get
 
       - name: Build Debug APK
-        run: |
-          flutter pub get
-          flutter build apk --debug --flavor libre
+        run: ./flutterw build apk --debug -t lib/main_libre.dart --flavor libre
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
