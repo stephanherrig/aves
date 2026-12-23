@@ -57,7 +57,14 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                     Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
                 }
             }
-            "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
+//            "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
+            "getDesiredHdrHeadroom" -> {
+                if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
+                    result.success(4.0)
+                } else {
+                    Coresult.safe(call, result, ::getDesiredHdrHeadroom)
+                }
+            }
 //            "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
             "setColorMode" -> {
                 val hdr = call.argument<Boolean>("hdr") == true
@@ -192,7 +199,8 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             act.windowManager.defaultDisplay
         } ?: return false
 
-        if (display.isHdr) return false
+        // Wenn Android die HDR/SDR-Ratio regulär unterstützt, brauchen wir keinen Workaround
+        if (display.isHdrSdrRatioAvailable) return false
 
         @Suppress("DEPRECATION")
         val caps = display.hdrCapabilities ?: return false
