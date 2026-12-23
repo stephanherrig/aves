@@ -93,10 +93,21 @@ open class MainActivity : FlutterFragmentActivity() {
     private lateinit var analysisHandler: AnalysisHandler<MainActivity>
     private lateinit var mediaSessionHandler: MediaSessionHandler
 
-    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
-        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            flutterSurfaceView.holder.setFormat(PixelFormat.RGBA_F16)
+    private fun setFlutterSurfaceFormatRecursive(view: android.view.View) {
+        if (view is FlutterSurfaceView) {
+            view.holder.setFormat(PixelFormat.RGBA_F16)
+            return
+        }
+        if (view is android.view.ViewGroup) {
+            view.setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
+                override fun onChildViewAdded(parent: android.view.View?, child: android.view.View?) {
+                    child?.let { setFlutterSurfaceFormatRecursive(it) }
+                }
+                override fun onChildViewRemoved(parent: android.view.View?, child: android.view.View?) {}
+            })
+            for (i in 0 until view.childCount) {
+                setFlutterSurfaceFormatRecursive(view.getChildAt(i))
+            }
         }
     }
 
@@ -118,6 +129,18 @@ open class MainActivity : FlutterFragmentActivity() {
 //        )
 
         super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            (window.decorView as? android.view.ViewGroup)?.let { root ->
+                setFlutterSurfaceFormatRecursive(root)
+                root.setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
+                    override fun onChildViewAdded(parent: android.view.View?, child: android.view.View?) {
+                        child?.let { setFlutterSurfaceFormatRecursive(it) }
+                    }
+                    override fun onChildViewRemoved(parent: android.view.View?, child: android.view.View?) {}
+                })
+            }
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, windowInsets ->
             val insets = ViewCompat.onApplyWindowInsets(view, windowInsets)
