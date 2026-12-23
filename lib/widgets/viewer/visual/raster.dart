@@ -13,6 +13,8 @@ import 'package:aves/widgets/viewer/visual/entry_page_view.dart';
 import 'package:aves/widgets/viewer/visual/tiling.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -154,30 +156,52 @@ class _RasterImageViewState extends State<RasterImageView> {
       valueListenable: widget.viewStateNotifier,
       builder: (context, viewState, child) {
         final magnifierScale = viewState.scale!;
-        final size = entry.displaySize * magnifierScale;
         return SizedBox.fromSize(
-          size: size,
+          size: entry.displaySize * magnifierScale,
           child: Stack(
             alignment: .center,
             children: [
               if (entry.canHaveAlpha) ?_buildBackground(viewState),
               _buildLoading(),
               if (entry.useTiles) ..._buildTiles(viewState) else _buildFullImage(viewState),
-              if (_useNativeHdrView)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AndroidView(
-                      key: ValueKey('hdr_${entry.uri}'),
-                      viewType: 'deckers.thibault/aves/hdr_image_view',
-                      creationParams: {'uri': entry.uri},
-                      creationParamsCodec: const StandardMessageCodec(),
-                    ),
-                  ),
-                ),
+              if (_useNativeHdrView) _buildNativeHdrOverlay(),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildNativeHdrOverlay() {
+    const viewType = 'deckers.thibault/aves/hdr_image_view';
+    final creationParams = <String, dynamic>{'uri': entry.uri};
+
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: PlatformViewLink(
+          key: ValueKey('hdr_${entry.uri}'),
+          viewType: viewType,
+          surfaceFactory: (context, controller) {
+            return AndroidViewSurface(
+              controller: controller as AndroidViewController,
+              gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+              hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+            );
+          },
+          onCreatePlatformView: (params) {
+            return PlatformViewsService.initExpensiveAndroidView(
+              id: params.id,
+              viewType: viewType,
+              layoutDirection: TextDirection.ltr,
+              creationParams: creationParams,
+              creationParamsCodec: const StandardMessageCodec(),
+              onFocus: () => params.onFocusChanged(true),
+            )
+              ..addOnPlatformViewCreatedListener(params.onPlatformViewCreated)
+              ..create();
+          },
+        ),
+      ),
     );
   }
 
