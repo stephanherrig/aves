@@ -157,11 +157,9 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         val sc = flutterSv.surfaceControl
         val tx = android.view.SurfaceControl.Transaction()
         if (enableHdr) {
-            tx.setDataSpace(sc, android.hardware.DataSpace.DATASPACE_SCRGB_LINEAR)
-                .setExtendedRangeBrightness(sc, customHdrHeadroom, customHdrHeadroom)
+            tx.setExtendedRangeBrightness(sc, 1.0f, customHdrHeadroom)
         } else {
-            tx.setDataSpace(sc, android.hardware.DataSpace.DATASPACE_SRGB)
-                .setExtendedRangeBrightness(sc, 1.0f, 1.0f)
+            tx.setExtendedRangeBrightness(sc, 1.0f, 1.0f)
         }
         tx.apply()
     }
@@ -271,5 +269,4 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         @Suppress("DEPRECATION")
         return caps.supportedHdrTypes.isNotEmpty()
     }
-
 }
