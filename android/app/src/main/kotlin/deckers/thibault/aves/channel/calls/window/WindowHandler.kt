@@ -168,6 +168,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         val act = findActivity(contextWrapper) ?: return
         val rootView = act.window.decorView as? android.view.ViewGroup ?: return
+        applyHdrToFlutterSurface(rootView, enableHdr)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             act.window.colorMode = if (enableHdr) {
