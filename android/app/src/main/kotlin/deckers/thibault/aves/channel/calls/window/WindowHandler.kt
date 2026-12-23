@@ -32,7 +32,6 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             "getCutoutInsets" -> Coresult.safe(call, result, ::getCutoutInsets)
 
             "supportsWideGamut" -> Coresult.safe(call, result, ::supportsWideGamut)
-//            "supportsHdr" -> Coresult.safe(call, result, ::supportsHdr)
             "supportsHdr" -> {
                 if (hasSuppressedHdrHardware()) {
                     result.success(true)
@@ -41,7 +40,6 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                 }
             }
             "isInWideColorGamutMode" -> Coresult.safe(call, result, ::isInWideColorGamutMode)
-//            "isInHdrMode" -> Coresult.safe(call, result, ::isInHdrMode)
             "isInHdrMode" -> {
                 if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
                     result.success(true)
@@ -49,25 +47,26 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                     Coresult.safe(call, result, ::isInHdrMode)
                 }
             }
-//            "getDisplayHdrSdrRatio" -> Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
             "getDisplayHdrSdrRatio" -> {
                 if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
-                    result.success(4.0)
+                    result.success(customHdrHeadroom.toDouble())
                 } else {
                     Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
                 }
             }
-//            "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
             "getDesiredHdrHeadroom" -> {
                 if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
-                    result.success(4.0)
+                    result.success(customHdrHeadroom.toDouble())
                 } else {
                     Coresult.safe(call, result, ::getDesiredHdrHeadroom)
                 }
             }
-//            "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
             "setColorMode" -> {
                 val hdr = call.argument<Boolean>("hdr") == true
+                val headroom = call.argument<Number>("desiredHdrHeadroom")?.toFloat()
+                if (headroom != null && headroom > 1.0f) {
+                    customHdrHeadroom = headroom
+                }
                 if (hasSuppressedHdrHardware()) updateSamsungHdrWorkaround(hdr)
                 Coresult.safe(call, result, ::setColorMode)
             }
@@ -129,6 +128,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
     private var hdrTriggerView: android.view.SurfaceView? = null
     private var hdrImageWriter: android.media.ImageWriter? = null
+    private var customHdrHeadroom: Float = 4.0f
 
     private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
@@ -136,17 +136,27 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         val rootView = act.window.decorView as? android.view.ViewGroup ?: return
 
         if (enableHdr) {
-            if (hdrTriggerView != null) return
+            hdrTriggerView?.let { existingView ->
+                if (existingView.holder.surface.isValid) {
+                    android.view.SurfaceControl.Transaction()
+                        .setDataSpace(existingView.surfaceControl, android.hardware.DataSpace.DATASPACE_BT2020_PQ)
+                        .setExtendedRangeBrightness(existingView.surfaceControl, customHdrHeadroom, customHdrHeadroom)
+                        .apply()
+                }
+                return
+            }
+
             val sv = android.view.SurfaceView(act).apply {
                 layoutParams = android.widget.FrameLayout.LayoutParams(2, 2)
-                setZOrderOnTop(true)
+                alpha = 0.01f
+                setZOrderMediaOverlay(true)
                 holder.setFormat(android.graphics.PixelFormat.RGBA_1010102)
                 holder.addCallback(object : android.view.SurfaceHolder.Callback {
                     override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                         val sc = surfaceControl
                         android.view.SurfaceControl.Transaction()
                             .setDataSpace(sc, android.hardware.DataSpace.DATASPACE_BT2020_PQ)
-                            .setExtendedRangeBrightness(sc, 4.0f, 4.0f)
+                            .setExtendedRangeBrightness(sc, customHdrHeadroom, customHdrHeadroom)
                             .apply()
 
                         try {
@@ -156,12 +166,23 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                                 .setMaxImages(2)
                                 .build()
                             val img = writer.dequeueInputImage()
+                            val plane = img.planes[0]
+                            val buffer = plane.buffer
+                            for (y in 0 until img.height) {
+                                val rowOffset = y * plane.rowStride
+                                for (x in 0 until img.width) {
+                                    buffer.putInt(rowOffset + x * 4, -1)
+                                }
+                            }
                             writer.queueInputImage(img)
                             hdrImageWriter = writer
-                        } catch (_: Throwable) {
+                        } catch (e: Throwable) {
+                            Log.w(LOG_TAG, "failed to push HDR trigger frame: ${e.message}")
                         }
                     }
+
                     override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {}
+
                     override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
                         hdrImageWriter?.close()
                         hdrImageWriter = null
