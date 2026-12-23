@@ -77,8 +77,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import android.graphics.PixelFormat
-import io.flutter.embedding.android.FlutterSurfaceView
 
 // `FlutterFragmentActivity` because of local auth plugin
 open class MainActivity : FlutterFragmentActivity() {
@@ -92,24 +90,6 @@ open class MainActivity : FlutterFragmentActivity() {
     internal lateinit var intentDataMap: MutableMap<String, Any?>
     private lateinit var analysisHandler: AnalysisHandler<MainActivity>
     private lateinit var mediaSessionHandler: MediaSessionHandler
-
-    private fun setFlutterSurfaceFormatRecursive(view: android.view.View) {
-        if (view is FlutterSurfaceView) {
-            view.holder.setFormat(PixelFormat.RGBA_F16)
-            return
-        }
-        if (view is android.view.ViewGroup) {
-            view.setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
-                override fun onChildViewAdded(parent: android.view.View?, child: android.view.View?) {
-                    child?.let { setFlutterSurfaceFormatRecursive(it) }
-                }
-                override fun onChildViewRemoved(parent: android.view.View?, child: android.view.View?) {}
-            })
-            for (i in 0 until view.childCount) {
-                setFlutterSurfaceFormatRecursive(view.getChildAt(i))
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(LOG_TAG, "onCreate intent=$intent")
@@ -129,18 +109,6 @@ open class MainActivity : FlutterFragmentActivity() {
 //        )
 
         super.onCreate(savedInstanceState)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            (window.decorView as? android.view.ViewGroup)?.let { root ->
-                setFlutterSurfaceFormatRecursive(root)
-                root.setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
-                    override fun onChildViewAdded(parent: android.view.View?, child: android.view.View?) {
-                        child?.let { setFlutterSurfaceFormatRecursive(it) }
-                    }
-                    override fun onChildViewRemoved(parent: android.view.View?, child: android.view.View?) {}
-                })
-            }
-        }
 
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, windowInsets ->
             val insets = ViewCompat.onApplyWindowInsets(view, windowInsets)
@@ -162,6 +130,14 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        flutterEngine
+            .platformViewsController
+            .registry
+            .registerViewFactory(
+                deckers.thibault.aves.view.HdrImageViewFactory.VIEW_TYPE,
+                deckers.thibault.aves.view.HdrImageViewFactory()
+            )
 
         val messenger = flutterEngine.dartExecutor
 
