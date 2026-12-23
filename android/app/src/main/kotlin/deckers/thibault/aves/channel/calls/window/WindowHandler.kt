@@ -64,8 +64,10 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             "setColorMode" -> {
                 val hdr = call.argument<Boolean>("hdr") == true
                 val headroom = call.argument<Number>("desiredHdrHeadroom")?.toFloat()
-                if (headroom != null && headroom > 1.0f) {
-                    customHdrHeadroom = headroom
+                if (!hdr) {
+                    customHdrHeadroom = 1.0f
+                } else if (headroom != null) {
+                    customHdrHeadroom = if (headroom <= 1.0f) 1.0f else headroom.coerceIn(1.0f, 8.0f)
                 }
                 if (hasSuppressedHdrHardware()) updateSamsungHdrWorkaround(hdr)
                 Coresult.safe(call, result, ::setColorMode)
@@ -130,10 +132,42 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
     private var hdrImageWriter: android.media.ImageWriter? = null
     private var customHdrHeadroom: Float = 4.0f
 
+    private fun findFlutterSurfaceView(view: android.view.View): android.view.SurfaceView? {
+        if (view is android.view.SurfaceView && view !== hdrTriggerView) {
+            return view
+        }
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findFlutterSurfaceView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun applyHdrToFlutterSurface(rootView: android.view.ViewGroup, enableHdr: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val flutterSv = findFlutterSurfaceView(rootView) ?: return
+        if (!flutterSv.holder.surface.isValid) return
+
+        val sc = flutterSv.surfaceControl
+        val tx = android.view.SurfaceControl.Transaction()
+        if (enableHdr) {
+            tx.setDataSpace(sc, android.hardware.DataSpace.DATASPACE_SCRGB_LINEAR)
+                .setExtendedRangeBrightness(sc, customHdrHeadroom, customHdrHeadroom)
+        } else {
+            tx.setDataSpace(sc, android.hardware.DataSpace.DATASPACE_SRGB)
+                .setExtendedRangeBrightness(sc, 1.0f, 1.0f)
+        }
+        tx.apply()
+    }
+
     private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         val act = findActivity(contextWrapper) ?: return
         val rootView = act.window.decorView as? android.view.ViewGroup ?: return
+
+        applyHdrToFlutterSurface(rootView, enableHdr)
 
         if (enableHdr) {
             hdrTriggerView?.let { existingView ->
@@ -147,8 +181,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             }
 
             val sv = android.view.SurfaceView(act).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(2, 2)
-                alpha = 0.01f
+                layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
                 setZOrderMediaOverlay(true)
                 holder.setFormat(android.graphics.PixelFormat.RGBA_1010102)
                 holder.addCallback(object : android.view.SurfaceHolder.Callback {
