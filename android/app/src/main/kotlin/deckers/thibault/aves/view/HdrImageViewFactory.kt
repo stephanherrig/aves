@@ -2,12 +2,12 @@ package deckers.thibault.aves.view
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.HardwareRenderer
 import android.graphics.ImageDecoder
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RenderNode
 import android.hardware.DataSpace
-import android.hardware.HardwareRenderer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
