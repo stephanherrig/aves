@@ -125,9 +125,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
 
     private fun updateSamsungHdrWorkaround(enableHdr: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val act = (contextWrapper as? android.app.Activity)
-            ?: (contextWrapper.baseContext as? android.app.Activity)
-            ?: return
+        val act = findActivity(contextWrapper) ?: return
         val rootView = act.window.decorView as? android.view.ViewGroup ?: return
 
         if (enableHdr) {
@@ -174,27 +172,32 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             }
         }
     }
-    
+
+    private fun findActivity(ctx: android.content.Context?): android.app.Activity? {
+        var current = ctx
+        while (current is android.content.ContextWrapper) {
+            if (current is android.app.Activity) return current
+            current = current.baseContext
+        }
+        return current as? android.app.Activity
+    }
+
     private fun hasSuppressedHdrHardware(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-        val act = (contextWrapper as? android.app.Activity)
-            ?: (contextWrapper.baseContext as? android.app.Activity)
-            ?: return false
+        val act = findActivity(contextWrapper) ?: return false
         val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             act.display
         } else {
             @Suppress("DEPRECATION")
             act.windowManager.defaultDisplay
         } ?: return false
-    
-        // 1. Meldet das System nativ bereits Bild-HDR? Dann kein Workaround nötig.
+
         if (display.isHdr) return false
-    
-        // 2. Beherrscht das Panel hardwareseitig HDR10 / HDR10+ / HLG (für Videos)?
+
         @Suppress("DEPRECATION")
         val caps = display.hdrCapabilities ?: return false
         @Suppress("DEPRECATION")
-        return caps.supportedHdrTypes.isNotEmpty() && caps.desiredMaxLuminance > 500f
+        return caps.supportedHdrTypes.isNotEmpty()
     }
 
 }
