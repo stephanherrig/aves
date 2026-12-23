@@ -10,6 +10,7 @@ import android.widget.ImageView
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import kotlin.math.max
 
 class HdrImageViewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
@@ -36,9 +37,16 @@ private class HdrImagePlatformView(
             try {
                 val uri = Uri.parse(uriString)
                 val source = ImageDecoder.createSource(context.contentResolver, uri)
-                val bitmap = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                    // Hardware-Allocation ist zwingend für native Gainmap-Wiedergabe auf Android 14+
+                val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                     decoder.allocator = ImageDecoder.ALLOCATOR_HARDWARE
+                    val maxDim = max(info.size.width, info.size.height)
+                    if (maxDim > 2560) {
+                        val scale = 2560.0 / maxDim
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt(),
+                            (info.size.height * scale).toInt()
+                        )
+                    }
                 }
                 imageView.setImageBitmap(bitmap)
             } catch (e: Throwable) {
