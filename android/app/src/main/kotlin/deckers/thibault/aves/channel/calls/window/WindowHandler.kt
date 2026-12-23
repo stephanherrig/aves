@@ -50,6 +50,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             }
             "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
             "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
+
             "startGlobalDrag" -> Coresult.safe(call, result, ::startGlobalDrag)
             else -> result.notImplemented()
         }
