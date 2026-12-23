@@ -146,20 +146,34 @@ class _RasterImageViewState extends State<RasterImageView> {
     FullImageLoadedNotification(entry, fullImageProvider).dispatch(context);
   }
 
+  bool get _useNativeHdrView => defaultTargetPlatform == TargetPlatform.android && entry.isHdr;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ViewState>(
       valueListenable: widget.viewStateNotifier,
       builder: (context, viewState, child) {
         final magnifierScale = viewState.scale!;
+        final size = entry.displaySize * magnifierScale;
         return SizedBox.fromSize(
-          size: entry.displaySize * magnifierScale,
+          size: size,
           child: Stack(
             alignment: .center,
             children: [
               if (entry.canHaveAlpha) ?_buildBackground(viewState),
               _buildLoading(),
               if (entry.useTiles) ..._buildTiles(viewState) else _buildFullImage(viewState),
+              if (_useNativeHdrView)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AndroidView(
+                      key: ValueKey('hdr_${entry.uri}'),
+                      viewType: 'deckers.thibault/aves/hdr_image_view',
+                      creationParams: {'uri': entry.uri},
+                      creationParamsCodec: const StandardMessageCodec(),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
