@@ -64,8 +64,10 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                 hdrActive = hdr
                 if (!hdr) {
                     customHdrHeadroom = 1.0f
-                } else if (headroom != null) {
-                    customHdrHeadroom = if (headroom <= 1.0f) 1.0f else headroom.coerceIn(1.0f, 8.0f)
+                } else if (headroom != null && headroom > 1.0f) {
+                    customHdrHeadroom = headroom.coerceIn(1.0f, 8.0f)
+                } else if (customHdrHeadroom <= 1.0f) {
+                    customHdrHeadroom = 4.0f
                 }
                 if (hasSuppressedHdrHardware()) {
                     findActivity(contextWrapper)?.window?.let { win ->
@@ -78,6 +80,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                     Coresult.safe(call, result, ::setColorMode)
                 }
             }
+
             "startGlobalDrag" -> Coresult.safe(call, result, ::startGlobalDrag)
             else -> result.notImplemented()
         }
