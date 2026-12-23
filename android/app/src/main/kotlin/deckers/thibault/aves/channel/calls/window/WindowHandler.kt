@@ -32,15 +32,36 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             "getCutoutInsets" -> Coresult.safe(call, result, ::getCutoutInsets)
 
             "supportsWideGamut" -> Coresult.safe(call, result, ::supportsWideGamut)
-            "supportsHdr" -> Coresult.safe(call, result, ::supportsHdr)
+//            "supportsHdr" -> Coresult.safe(call, result, ::supportsHdr)
+            "supportsHdr" -> {
+                if (hasSuppressedHdrHardware()) {
+                    result.success(true)
+                } else {
+                    Coresult.safe(call, result, ::supportsHdr)
+                }
+            }
             "isInWideColorGamutMode" -> Coresult.safe(call, result, ::isInWideColorGamutMode)
-            "isInHdrMode" -> Coresult.safe(call, result, ::isInHdrMode)
-            "getDisplayHdrSdrRatio" -> Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
+//            "isInHdrMode" -> Coresult.safe(call, result, ::isInHdrMode)
+            "isInHdrMode" -> {
+                if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
+                    result.success(true)
+                } else {
+                    Coresult.safe(call, result, ::isInHdrMode)
+                }
+            }
+//            "getDisplayHdrSdrRatio" -> Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
+            "getDisplayHdrSdrRatio" -> {
+                if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
+                    result.success(4.0)
+                } else {
+                    Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
+                }
+            }
             "getDesiredHdrHeadroom" -> Coresult.safe(call, result, ::getDesiredHdrHeadroom)
 //            "setColorMode" -> Coresult.safe(call, result, ::setColorMode)
             "setColorMode" -> {
                 val hdr = call.argument<Boolean>("hdr") == true
-                updateSamsungHdrWorkaround(hdr)
+                if (hasSuppressedHdrHardware()) updateSamsungHdrWorkaround(hdr)
                 Coresult.safe(call, result, ::setColorMode)
             }
             "startGlobalDrag" -> Coresult.safe(call, result, ::startGlobalDrag)
@@ -153,4 +174,27 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             }
         }
     }
+    
+    private fun hasSuppressedHdrHardware(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        val act = (contextWrapper as? android.app.Activity)
+            ?: (contextWrapper.baseContext as? android.app.Activity)
+            ?: return false
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            act.display
+        } else {
+            @Suppress("DEPRECATION")
+            act.windowManager.defaultDisplay
+        } ?: return false
+    
+        // 1. Meldet das System nativ bereits Bild-HDR? Dann kein Workaround nötig.
+        if (display.isHdr) return false
+    
+        // 2. Beherrscht das Panel hardwareseitig HDR10 / HDR10+ / HLG (für Videos)?
+        @Suppress("DEPRECATION")
+        val caps = display.hdrCapabilities ?: return false
+        @Suppress("DEPRECATION")
+        return caps.supportedHdrTypes.isNotEmpty() && caps.desiredMaxLuminance > 500f
+    }
+
 }
