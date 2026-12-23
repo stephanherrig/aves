@@ -119,7 +119,6 @@ private class HdrImagePlatformView(
             val renderer = HardwareRenderer().apply {
                 setSurface(surface)
                 setContentRoot(node)
-                setColorMode(android.content.pm.ActivityInfo.COLOR_MODE_HDR)
                 createRenderRequest()
                     .setWaitForPresent(true)
                     .syncAndDraw()
