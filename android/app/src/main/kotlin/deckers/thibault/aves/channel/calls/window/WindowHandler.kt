@@ -48,14 +48,14 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                 }
             }
             "getDisplayHdrSdrRatio" -> {
-                if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
+                if (hasSuppressedHdrHardware()) {
                     result.success(customHdrHeadroom.toDouble())
                 } else {
                     Coresult.safe(call, result, ::getDisplayHdrSdrRatio)
                 }
             }
             "getDesiredHdrHeadroom" -> {
-                if (hasSuppressedHdrHardware() && hdrTriggerView != null) {
+                if (hasSuppressedHdrHardware()) {
                     result.success(customHdrHeadroom.toDouble())
                 } else {
                     Coresult.safe(call, result, ::getDesiredHdrHeadroom)
@@ -69,8 +69,12 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
                 } else if (headroom != null) {
                     customHdrHeadroom = if (headroom <= 1.0f) 1.0f else headroom.coerceIn(1.0f, 8.0f)
                 }
-                if (hasSuppressedHdrHardware()) updateSamsungHdrWorkaround(hdr)
-                Coresult.safe(call, result, ::setColorMode)
+                if (hasSuppressedHdrHardware()) {
+                    updateSamsungHdrWorkaround(hdr)
+                    result.success(null)
+                } else {
+                    Coresult.safe(call, result, ::setColorMode)
+                }
             }
             "startGlobalDrag" -> Coresult.safe(call, result, ::startGlobalDrag)
             else -> result.notImplemented()
@@ -167,7 +171,13 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
         val act = findActivity(contextWrapper) ?: return
         val rootView = act.window.decorView as? android.view.ViewGroup ?: return
 
-        applyHdrToFlutterSurface(rootView, enableHdr)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            act.window.colorMode = if (enableHdr) {
+                ActivityInfo.COLOR_MODE_HDR
+            } else {
+                ActivityInfo.COLOR_MODE_DEFAULT
+            }
+        }
 
         if (enableHdr) {
             hdrTriggerView?.let { existingView ->
@@ -181,7 +191,7 @@ abstract class WindowHandler(private val contextWrapper: ContextWrapper) : Metho
             }
 
             val sv = android.view.SurfaceView(act).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
+                layoutParams = android.widget.FrameLayout.LayoutParams(16, 16)
                 setZOrderMediaOverlay(true)
                 holder.setFormat(android.graphics.PixelFormat.RGBA_1010102)
                 holder.addCallback(object : android.view.SurfaceHolder.Callback {
